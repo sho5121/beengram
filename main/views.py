@@ -22,8 +22,10 @@ from .forms import (
     PostForm,
     ProfileEditForm,
     SearchForm,
+    SignUpForm,
+    CommentForm,
 )
-from .models import Post
+from .models import Post, Comment
 
 User = get_user_model()
 
@@ -43,13 +45,62 @@ class PostListView(LoginRequiredMixin, ListView):
         return queryset
 
 
-class SignUpView(TemplateView):
+class SignUpView(CreateView):
     template_name = "registration/signup.html"
+    form_class= SignUpForm
     success_url = reverse_lazy("signup_email_send")
+
+    def form_valid(self, form):
+        #ユーザー登録
+        user=form.save(commit=False)
+        user.is_active= False
+        user.save()
+
+        #メール送信
+        current_site= get_current_site(self.request)
+        context ={
+            "protocol":self.request.scheme,
+            "domain":current_site.domain,
+            "token":signing.dumps(user.pk),
+            "user":user,
+        }
+        subject ="アカウントを有効化してください。"
+        message = render_to_string("registration/email/signup_message.txt", context)
+        user.email_user(subject,message)
+        return super().form_valid(form)
 
 
 class ActivateView(RedirectView):
     url = reverse_lazy("home")
+    def get(self,request,*args,**kwargs):
+        token=self.kwargs["token"]
+        error_messages={
+            "invalid":"不正なURLです。",
+            "expire":"URLの有効期限が切れています。",
+            "user":"このユーザーはすでに削除されたか存在しません。",
+            "active":"ユーザーはすでに有効化されています。",
+
+        }
+        try:
+            user_pk = signing.loads(token, max_age=60*60*24)
+        except signing.BadSignature:
+            return HttpResponseBadRequest(self.error_messages["invalid"])
+        except signing.SignatureExpired:
+            return HttpResponseBadRequest(self.error_messages["expire"])
+        
+        try:
+            user = User.objects.get(pk=user_pk)
+        except User.DoesNotExist:
+            return HttpResponseBadRequest(self.error_messages["user"])
+        
+        if user.is_active:
+            return HttpResponseBadRequest(self.error_messages["active"])
+        
+        user.is_active= True
+        user.save()
+        login(self.request, user)
+        
+        return super().get(request, *args, **kwargs)
 
 
 class PostView(LoginRequiredMixin, CreateView):
@@ -220,3 +271,22 @@ class PostLikeAPIView(LoginRequiredMixin, View):
         except Post.DoesNotExist:
             result = "DoesNotExist"
         return JsonResponse({"result": result})
+    
+class CommentView(LoginRequiredMixin, CreateView):
+    model= Comment
+    form_class= CommentForm
+    success_url= reverse_lazy("home")
+
+    def get_form_kwargs(self):
+        post = get_object_or_404(Post, pk=self.kwargs["post_pk"])
+        self.object = self.model(user=self.request.user, post=post)
+        return super().get_form_kwargs()
+    
+    # def form_valid(self, form):
+    #     self.object = form.save(commit=False)
+    #     post =get_object_or_404(Post, pk=self.kwargs["post_pk"])
+    #     self.object.user = self.request.user
+    #     self.object.post = post
+    #     self.object.save() 
+    #     return super().form_valid(form)
+
