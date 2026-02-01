@@ -72,15 +72,15 @@ class SignUpView(CreateView):
 
 class ActivateView(RedirectView):
     url = reverse_lazy("home")
+    max_age= 60*60*24
+    error_messages={
+        "invalid":"不正なURLです。",
+        "expire":"URLの有効期限が切れています。",
+        "user":"このユーザーはすでに削除されたか存在しません。",
+        "active":"ユーザーはすでに有効化されています。",
+    }
     def get(self,request,*args,**kwargs):
         token=self.kwargs["token"]
-        error_messages={
-            "invalid":"不正なURLです。",
-            "expire":"URLの有効期限が切れています。",
-            "user":"このユーザーはすでに削除されたか存在しません。",
-            "active":"ユーザーはすでに有効化されています。",
-
-        }
         try:
             user_pk = signing.loads(token, max_age=60*60*24)
         except signing.BadSignature:
@@ -132,6 +132,7 @@ class PostDetailView(LoginRequiredMixin, DetailView):
             super()
             .get_queryset()
             .select_related("user")
+            .prefetch_related("comments__user")
         )
 
 
@@ -278,7 +279,7 @@ class CommentView(LoginRequiredMixin, CreateView):
     success_url= reverse_lazy("home")
 
     def get_form_kwargs(self):
-        post = get_object_or_404(Post, pk=self.kwargs["post_pk"])
+        post = get_object_or_404(Post,pk=self.kwargs["post_pk"])
         self.object = self.model(user=self.request.user, post=post)
         return super().get_form_kwargs()
     
@@ -289,4 +290,10 @@ class CommentView(LoginRequiredMixin, CreateView):
     #     self.object.post = post
     #     self.object.save() 
     #     return super().form_valid(form)
+
+    # def get_form_kwargs(self):
+    #     post = get_object_or_404(Post, pk=self.kwargs["post_pk"])
+    #     self.object = self.model(user=self.request.user, post=post)
+    #     return super().get_form_kwargs()
+    
 

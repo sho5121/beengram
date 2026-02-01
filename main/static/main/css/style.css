@@ -264,6 +264,11 @@ body {
     margin: 0 16px;
 }
 
+.post__comment {
+    font-size: 32px;
+    margin: 0 16px;
+}
+
 .post__user {
     margin: 0 16px 0 auto;
 }
@@ -459,3 +464,4 @@ a.profile-counter {
     display: block;
     width: 100%;
 }
+
